@@ -22,6 +22,7 @@
 - `##`：一级标题
 - `###`：二级标题
 - 空行分段
+- `::: align right` 让签字、单位名称和日期靠右排列
 - 硬换行：行尾两个以上空格或反斜杠后换行，在同一 Word 段落内换行
 - `-` / `*` / `+`：无序列表
 - `1.`：有序列表
@@ -44,6 +45,21 @@
 电话：示例号码\
 地址：示例地址
 ```
+
+## 签字落款与段落对齐
+
+从 0.5.0 起，签字落款可以这样写。开始和结束标记各占一行。
+
+```markdown
+::: align right
+签字：____________\
+2026年12月7日
+:::
+```
+
+签字和日期会在同一个 Word 段落内分两行靠右排列。块内用空行可以另起一段，结束后的正文自动恢复预设排版。
+
+同一条 `align` 指令接受 `left`（左对齐）、`center`（居中）、`right`（右对齐）和 `justify`（两端对齐）。它用于普通文字段落，支持加粗、斜体和链接，沿用正文的字体、字号和段落间距。居中和右对齐会清除首行和悬挂缩进。标题、列表、表格和图片应放在块外。
 
 ## 引用与参考资料
 
@@ -135,7 +151,7 @@ mdstyledocx --show-preset-json official-doc-cn-12pt
 如果你使用 `uv`，推荐直接安装为命令行工具：
 
 ```bash
-uv tool install "mdstyledocx>=0.4.6"
+uv tool install "mdstyledocx>=0.5.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
@@ -143,18 +159,18 @@ mdstyledocx --list-presets
 如果你只想临时执行一次，也可以：
 
 ```bash
-uvx --from "mdstyledocx>=0.4.6" mdstyledocx --list-presets
+uvx --from "mdstyledocx>=0.5.0" mdstyledocx --list-presets
 ```
 
 如果你使用 `pip`：
 
 ```bash
-pip install "mdstyledocx>=0.4.6"
+pip install "mdstyledocx>=0.5.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
 
-使用本文全部功能及修复需 `mdstyledocx >= 0.4.6`，包括编号引用、原生外部超链接、连续表格分隔、页末孤立表头、独立图片缩进、图片宽高限制、硬换行及公文页眉页脚字体一致性修复。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
+使用本文全部功能需 `mdstyledocx >= 0.5.0`。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
 
 ## Codex / AI Agent Skill
 
@@ -169,7 +185,7 @@ $skill-installer
 请从 https://github.com/YANG-Zijie/mdstyledocx/tree/main/.agents/skills/mdstyledocx 安装 mdstyledocx skill。
 ```
 
-安装 Skill 不会把 Python 运行时嵌入模型。执行时会优先使用本仓库或 `mdstyledocx >= 0.4.6` 的已安装命令，也可以通过 `uvx --from "mdstyledocx>=0.4.6" mdstyledocx` 临时运行；首次下载依赖可能需要用户允许联网。
+Skill 执行时优先使用本仓库或已安装的 `mdstyledocx >= 0.5.0` 命令，也可以通过 `uvx --from "mdstyledocx>=0.5.0" mdstyledocx` 临时运行。首次下载依赖可能需要用户允许联网。
 
 ## 使用方式
 

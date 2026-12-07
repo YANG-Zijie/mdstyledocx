@@ -52,6 +52,7 @@ class Block:
     number: int | None = None
     table_rows: list[TableRow] = field(default_factory=list)
     table_alignments: list[str | None] = field(default_factory=list)
+    alignment: str | None = None
 
 
 @dataclass

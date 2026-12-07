@@ -904,6 +904,11 @@ def _resolve_style(block: Block, preset: Preset) -> Style:
         return preset.styles[key]
 
     base = preset.styles["body"]
+    if block.kind == "paragraph" and block.alignment is not None:
+        if block.alignment in {"center", "right"}:
+            return replace(base, align=block.alignment, first_line_indent=0, hanging=0)
+        return replace(base, align=block.alignment)
+
     if block.kind == "date":
         return replace(
             base,

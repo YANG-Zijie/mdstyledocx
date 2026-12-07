@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-07
+
+- Add `::: align` blocks for text paragraphs. Signatures and dates can align right while retaining the preset’s typography, Markdown line breaks, and inline formatting. The same directive supports left, center, and justified alignment.
+
 ## 0.4.6 - 2026-11-13
 
 - Match footer Chinese fonts to headers across all four official-document presets: FangSong for the system-font variants and FangSong_GB2312 for the GB2312 variants, all at 10.5 pt. Keep Times New Roman for Latin text and digits, including dynamic page fields, and preserve the three-zone footer layout.

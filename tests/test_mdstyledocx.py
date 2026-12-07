@@ -172,6 +172,37 @@ PNG_1X1_BASE64 = (
 
 
 class MarkdownParsingTests(unittest.TestCase):
+    def test_alignment_block_boundaries_and_literal_markers(self) -> None:
+        source = (
+            "- 清单\n::: align right\n落款\n单位\n\n日期\n:::\n"
+            "~~~markdown\n::: align right\n示例\n:::\n~~~\n正文中的 :::"
+        )
+        blocks = parse_markdown(source).blocks
+        self.assertEqual([b.kind for b in blocks], ["list_item", "paragraph", "paragraph", "code", "paragraph"])
+        self.assertEqual([b.alignment for b in blocks], [None, "right", "right", None, None])
+        self.assertEqual(blocks[1].spans[0].text, "落款单位")
+        self.assertEqual(blocks[3].spans[0].text, "::: align right\n示例\n:::")
+        self.assertEqual(blocks[4].spans[0].text, "正文中的 :::")
+
+    def test_alignment_block_reports_invalid_input(self) -> None:
+        cases = [
+            ("::: align", "Expected"),
+            ("::: align bottom", "Expected"),
+            ("::: align right extra", "Expected"),
+            ("::: align right\n签字", "Unterminated"),
+            (":::", "Unexpected"),
+            ("::: align right\n::: align center\n签字\n:::\n:::", "Nested"),
+        ]
+        for content in (
+            "# 标题", "- 列表", "1. 列表", "文字\n> 引文",
+            "| 列 |\n| --- |", "请见 ![图](photo.png)",
+            "~~~text\n示例\n~~~", "<!-- pagebreak -->", "<!-- blankline -->",
+        ):
+            cases.append((f"::: align right\n{content}\n:::", "only text paragraphs"))
+        for source, message in cases:
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, message):
+                parse_markdown(source)
+
     def test_hard_breaks_and_soft_breaks_in_paragraphs(self) -> None:
         cases = [
             ("中文\n内容", "中文内容"),
@@ -621,6 +652,47 @@ class PresetLoadingTests(unittest.TestCase):
 
 
 class DocxGenerationTests(unittest.TestCase):
+    def test_signature_alignment_inherits_body_typography_and_stays_scoped(self) -> None:
+        source = (
+            "前文\n::: align right\n**签字**：张三\\\n2026年12月7日\n\n"
+            "[经办单位](https://example.com)\n:::\n后文"
+        )
+        preset = load_preset("official-doc-cn-system-fonts-12pt")
+        output = WordDocument(io.BytesIO(build_docx(parse_markdown(source), preset)))
+        before, signature, unit, after = output.paragraphs
+        self.assertEqual([p.text for p in output.paragraphs], ["前文", "签字：张三\n2026年12月7日", "经办单位", "后文"])
+        self.assertTrue(signature.runs[0].bold)
+        self.assertEqual(len(signature._p.xpath(".//w:br")), 1)
+        self.assertEqual(unit.hyperlinks[0].address, "https://example.com")
+        self.assertEqual(before._p.pPr.xml, after._p.pPr.xml)
+        self.assertEqual(before.paragraph_format.first_line_indent.twips, 480)
+        for paragraph in (signature, unit):
+            self.assertEqual(paragraph.alignment, WD_ALIGN_PARAGRAPH.RIGHT)
+            fmt = paragraph.paragraph_format
+            self.assertEqual(fmt.first_line_indent.twips, 0)
+            self.assertEqual((fmt.line_spacing.pt, fmt.space_before.pt, fmt.space_after.pt), (20, 0, 0))
+        run = signature.runs[0]
+        self.assertEqual(run._r.rPr.rFonts.get(qn("w:eastAsia")), "仿宋")
+        self.assertEqual(run.font.size.pt, 12)
+
+    def test_alignment_values_with_custom_body_hanging_indent(self) -> None:
+        preset = load_preset("default")
+        preset.styles["body"] = replace(preset.styles["body"], hanging=240, left_indent=480)
+        modes = {
+            "left": (WD_ALIGN_PARAGRAPH.LEFT, -240),
+            "center": (WD_ALIGN_PARAGRAPH.CENTER, 0),
+            "right": (WD_ALIGN_PARAGRAPH.RIGHT, 0),
+            "justify": (WD_ALIGN_PARAGRAPH.JUSTIFY, -240),
+        }
+        source = "\n".join(f"::: align {mode}\ntext  \nnext\n:::" for mode in modes)
+        output = WordDocument(io.BytesIO(build_docx(parse_markdown(source), preset)))
+        self.assertEqual(len(output.paragraphs), len(modes))
+        for paragraph, (alignment, indent) in zip(output.paragraphs, modes.values()):
+            self.assertEqual(paragraph.text, "text\nnext")
+            self.assertEqual(paragraph.alignment, alignment)
+            self.assertEqual(paragraph.paragraph_format.left_indent.twips, 480)
+            self.assertEqual(paragraph.paragraph_format.first_line_indent.twips, indent)
+
     def test_hard_breaks_export_as_word_breaks_not_new_paragraphs(self) -> None:
         source = "**联系人**  \n[联系邮箱](mailto:contact@example.com)\\\n地址\n续写\n\n新段落\n\n<!-- blankline -->\n\n（1）职责  \n（2）职责"
         for preset_name, _ in list_presets():

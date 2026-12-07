@@ -40,6 +40,8 @@ HYPERLINK_RE = re.compile(r"^\[([^\]]+)]\(([^)]+)\)$")
 FIGURE_REFERENCE_RE = re.compile(r"^\{\{ref_fig\|([^{}|]+)\}\}$")
 CITATION_RE = re.compile(r"^\{\{cite\|([^{}]*)\}\}$")
 FENCE_START_RE = re.compile(r"^\s*(`{3,}|~{3,})([^`~]*)$")
+ALIGN_MARKER_RE = re.compile(r"^:::(?:$|[ \t]+align\b)")
+PARAGRAPH_ALIGNMENTS = {"left", "center", "right", "justify"}
 # Structured figures derive from AIMD; mdstyledocx additionally permits an
 # unreferenced figure to omit id without rewriting the Markdown source.
 FIGURE_FENCE_RE = re.compile(r"^\s*```fig\s*$")
@@ -177,6 +179,7 @@ def _parse_frontmatter(lines: list[str]) -> tuple[dict[str, Any], list[str]]:
 
 def _parse_blocks(lines: list[str], base_path: Path | None) -> list[DocumentBlock]:
     blocks: list[DocumentBlock] = []
+    alignment = None
     index = 0
 
     while index < len(lines):
@@ -186,6 +189,24 @@ def _parse_blocks(lines: list[str], base_path: Path | None) -> list[DocumentBloc
         if not stripped:
             index += 1
             continue
+
+        if ALIGN_MARKER_RE.match(stripped):
+            if stripped == ":::":
+                if alignment is None:
+                    raise ValueError("Unexpected ':::' outside an align block")
+                alignment = None
+            else:
+                if alignment is not None:
+                    raise ValueError("Nested align blocks are not supported")
+                parts = stripped.split()
+                if len(parts) != 3 or parts[1] != "align" or parts[2] not in PARAGRAPH_ALIGNMENTS:
+                    raise ValueError("Expected '::: align' followed by left, center, right, or justify")
+                alignment = parts[2]
+            index += 1
+            continue
+
+        if alignment is not None and _starts_new_block(lines, index):
+            raise ValueError("Align blocks accept only text paragraphs")
 
         blank_lines = _parse_blankline_marker(stripped)
         if blank_lines is not None:
@@ -257,13 +278,18 @@ def _parse_blocks(lines: list[str], base_path: Path | None) -> list[DocumentBloc
 
         paragraph_lines: list[str] = []
         while index < len(lines) and not _starts_new_block(lines, index):
+            if alignment is not None and lines[index].lstrip().startswith(">"):
+                raise ValueError("Align blocks accept only text paragraphs")
             paragraph_lines.append(_strip_blockquote(lines[index]))
             index += 1
 
-        blocks.append(
-            Block(kind="paragraph", spans=parse_inline(_join_paragraph_lines(paragraph_lines), base_path))
-        )
+        spans = parse_inline(_join_paragraph_lines(paragraph_lines), base_path)
+        if alignment is not None and any(isinstance(span, ImageSpan) for span in spans):
+            raise ValueError("Align blocks accept only text paragraphs")
+        blocks.append(Block(kind="paragraph", spans=spans, alignment=alignment))
 
+    if alignment is not None:
+        raise ValueError("Unterminated align block: close it with ':::' on its own line")
     return blocks
 
 
@@ -280,6 +306,8 @@ def _starts_new_block(lines: list[str], index: int) -> bool:
     line = lines[index]
     stripped = line.strip()
     if not stripped:
+        return True
+    if ALIGN_MARKER_RE.match(stripped):
         return True
     if BLANKLINE_PREFIX_RE.match(stripped):
         return True
