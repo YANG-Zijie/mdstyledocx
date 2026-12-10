@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-10
+
+- Add the document-level `paragraph_per_line: true` option for authors who write one body paragraph per source line. Each paragraph uses the selected preset’s indentation and spacing.
+
 ## 0.5.0 - 2026-12-07
 
 - Add `::: align` blocks for text paragraphs. Signatures and dates can align right while retaining the preset’s typography, Markdown line breaks, and inline formatting. The same directive supports left, center, and justified alignment.

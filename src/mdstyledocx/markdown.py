@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,10 @@ def parse_markdown(text: str, base_path: Path | None = None) -> Document:
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     lines = normalized.split("\n")
     metadata, body_lines = _parse_frontmatter(lines)
-    blocks = _parse_blocks(body_lines, base_path)
+    paragraph_per_line = metadata.get("paragraph_per_line", False)
+    if not isinstance(paragraph_per_line, bool):
+        raise ValueError("paragraph_per_line must be a YAML boolean (true or false)")
+    blocks = _parse_blocks(body_lines, base_path, paragraph_per_line=paragraph_per_line)
 
     has_title = any(block.kind == "heading" and block.level == 1 for block in blocks)
     if metadata.get("title") and not has_title:
@@ -177,7 +181,9 @@ def _parse_frontmatter(lines: list[str]) -> tuple[dict[str, Any], list[str]]:
     raise ValueError("Unterminated YAML frontmatter")
 
 
-def _parse_blocks(lines: list[str], base_path: Path | None) -> list[DocumentBlock]:
+def _parse_blocks(
+    lines: list[str], base_path: Path | None, *, paragraph_per_line: bool
+) -> list[DocumentBlock]:
     blocks: list[DocumentBlock] = []
     alignment = None
     index = 0
@@ -283,10 +289,11 @@ def _parse_blocks(lines: list[str], base_path: Path | None) -> list[DocumentBloc
             paragraph_lines.append(_strip_blockquote(lines[index]))
             index += 1
 
-        spans = parse_inline(_join_paragraph_lines(paragraph_lines), base_path)
-        if alignment is not None and any(isinstance(span, ImageSpan) for span in spans):
-            raise ValueError("Align blocks accept only text paragraphs")
-        blocks.append(Block(kind="paragraph", spans=spans, alignment=alignment))
+        for paragraph in _paragraph_texts(paragraph_lines, paragraph_per_line=paragraph_per_line):
+            spans = parse_inline(paragraph, base_path)
+            if alignment is not None and any(isinstance(span, ImageSpan) for span in spans):
+                raise ValueError("Align blocks accept only text paragraphs")
+            blocks.append(Block(kind="paragraph", spans=spans, alignment=alignment))
 
     if alignment is not None:
         raise ValueError("Unterminated align block: close it with ':::' on its own line")
@@ -577,8 +584,13 @@ def _strip_blockquote(line: str) -> str:
 
 
 def _join_paragraph_lines(lines: list[str]) -> str:
+    # A list item keeps its continuation lines in one paragraph in either mode.
+    return next(_paragraph_texts(lines, paragraph_per_line=False), "")
+
+
+def _paragraph_texts(lines: list[str], *, paragraph_per_line: bool) -> Iterator[str]:
     if not lines:
-        return ""
+        return
 
     # Detect complete code spans before joining: their newlines are not hard breaks.
     source = "\n".join(lines)
@@ -595,12 +607,15 @@ def _join_paragraph_lines(lines: list[str]) -> str:
             if slash_count % 2 == 1:
                 result = result[:-1]
             result += "\n" + candidate
+        elif paragraph_per_line and not in_code:
+            yield result
+            result = candidate
         elif candidate:
             if result and _needs_space(result[-1], candidate[0]):
                 result += " "
             result += candidate
         boundary += 1
-    return result
+    yield result
 
 
 def _needs_space(previous_char: str, next_char: str) -> bool:

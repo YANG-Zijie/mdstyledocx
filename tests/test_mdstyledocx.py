@@ -239,6 +239,27 @@ class MarkdownParsingTests(unittest.TestCase):
         self.assertEqual(code.kind, "code")
         self.assertEqual(code.spans[0].text, "first  \nsecond\\")
 
+    def test_paragraph_per_line_preserves_inline_code_and_other_block_types(self) -> None:
+        source = (
+            "---\nparagraph_per_line: true\n---\n"
+            "# Title\nUse `alpha\nbeta`.\nNext paragraph.\n"
+            "- list item\n  continuation\n\n"
+            "| Header |\n| --- |\n| Value |\n\n"
+            "```text\none\ntwo\n```"
+        )
+        blocks = parse_markdown(source).blocks
+        self.assertEqual([block.kind for block in blocks],
+                         ["heading", "paragraph", "paragraph", "list_item", "table", "code"])
+        self.assertEqual([span.text for span in blocks[1].spans if span.code], ["alpha beta"])
+        self.assertEqual(blocks[2].spans[0].text, "Next paragraph.")
+        self.assertEqual(blocks[3].spans[0].text, "list item continuation")
+        self.assertEqual(blocks[5].spans[0].text, "one\ntwo")
+
+    def test_paragraph_per_line_requires_a_boolean(self) -> None:
+        for value in ('"false"', "null", "1", "[]"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "paragraph_per_line"):
+                parse_markdown(f"---\nparagraph_per_line: {value}\n---\nText")
+
     def test_simple_list_continuations_preserve_hard_breaks(self) -> None:
         document = parse_markdown("- first  \n  second\n- next\n\n1. first\\\n   second\n2. next")
         self.assertEqual(len(document.blocks), 4)
@@ -709,6 +730,31 @@ class DocxGenerationTests(unittest.TestCase):
                 self.assertEqual(exported.paragraphs[2].text, "")
                 self.assertEqual(exported.paragraphs[3].text, "（1）职责\n（2）职责")
                 self.assertEqual(len(exported.paragraphs[3]._p.xpath(".//w:numPr")), 0)
+
+    def test_per_line_paragraphs_use_preset_indents_and_preserve_explicit_breaks(self) -> None:
+        source = (
+            "---\r\nparagraph_per_line: true\r\n---\r\n"
+            "第一段\r\n第二段\\\r\n段内续行  \r\n再次续行\r\n\r\n第三段\r\n"
+            "::: align right\r\n单位名称\r\n日期\r\n:::\r\n末段"
+        )
+        for preset_name, _ in list_presets():
+            with self.subTest(preset=preset_name):
+                preset = load_preset(preset_name)
+                doc = WordDocument(io.BytesIO(build_docx(parse_markdown(source), preset)))
+                self.assertEqual([p.text for p in doc.paragraphs],
+                                 ["第一段", "第二段\n段内续行\n再次续行", "第三段", "单位名称", "日期", "末段"])
+                self.assertEqual(len(doc.paragraphs[1]._p.xpath(".//w:br")), 2)
+                for i in (0, 1, 2, 5):
+                    indent = doc.paragraphs[i].paragraph_format.first_line_indent
+                    self.assertEqual(indent.twips if indent else 0, preset.styles["body"].first_line_indent)
+                for i in (3, 4):
+                    self.assertEqual(doc.paragraphs[i]._p.xpath("w:pPr/w:jc/@w:val"), ["right"])
+
+        for settings in ("", "---\nparagraph_per_line: false\n---\n"):
+            with self.subTest(settings=settings):
+                blocks = parse_markdown(settings + "第一行\n第二行").blocks
+                self.assertEqual(len(blocks), 1)
+                self.assertEqual(blocks[0].spans[0].text, "第一行第二行")
 
     def test_blankline_marker_emits_empty_body_lines(self) -> None:
         document = parse_markdown(

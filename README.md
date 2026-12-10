@@ -21,9 +21,8 @@
 - `#`：文档标题
 - `##`：一级标题
 - `###`：二级标题
-- 空行分段
+- 普通正文用空行分段，公文模板可启用回车分段
 - `::: align right` 让签字、单位名称和日期靠右排列
-- 硬换行：行尾两个以上空格或反斜杠后换行，在同一 Word 段落内换行
 - `-` / `*` / `+`：无序列表
 - `1.`：有序列表
 - `[文字](https://example.com)`：可点击的 Word 外部超链接
@@ -38,13 +37,32 @@
 
 ## 换行与分段
 
-自 0.4.5 起支持 [CommonMark 硬换行语法](https://spec.commonmark.org/0.31.2/#hard-line-breaks)：行尾两个或更多 ASCII 空格，或行尾反斜杠 `\`，后接下一行内容时，导出为 Word 同段换行（类似 Shift+Enter）。普通换行仍合并为连续文本，空行则新建段落；`<!-- blankline -->` 显式插入空白行。普通段落、加粗/斜体文字和简单列表项续行可使用硬换行；代码内容不把这些标记解释为硬换行，段末标记也不会增加一次换行。`（1）` 等中文编号仍是普通文字，不会自动转换为列表。两端对齐段落中，手动换行前的短行不会拉伸到整行宽度。
+### 公文正文按回车分段
+
+在 Markdown 模板开头设置 `paragraph_per_line: true`，以后写正文时按一次回车就能另起一段。可以直接复制[公文示例](examples/gov_notice.md)使用。
 
 ```markdown
-联系人：张三\
-电话：示例号码\
-地址：示例地址
+---
+paragraph_per_line: true
+---
+
+# 工作通知
+
+请各部门在周五前提交材料。
+汇总结果将在下周例会上通报。
 ```
+
+这两行正文导出为两个 Word 段落。公文预设为每个自然段首行缩进两字。长段落由 Word 按页宽折行，续行从段落左边界开始。编辑器的自动折行不会创建新段。正文中间已有的空行仍可用来分段，连续空行也不会增加空白段落。
+
+这个设置也适用于 `::: align` 块里的文字段落，各段沿用指定的对齐方式。标题、列表项及其续行、表格和代码块沿用各自的 Markdown 结构。
+
+### 通用 Markdown 与段内换行
+
+省略 `paragraph_per_line` 或设为 `false` 时，普通正文保持 Markdown 的默认约定：直接换行的文字在同一段内连续排版，隔一个空行才开始新段。
+
+两种模式都支持少数需要固定断行位置的场景。行末写 `\` 再回车会在同一段内换行，效果相当于 Word 的 Shift+Enter。下一行沿用该段格式，不会再次产生首行缩进。行末两个或更多 ASCII 空格也兼容 [CommonMark 硬换行](https://spec.commonmark.org/0.31.2/#hard-line-breaks)。两端对齐时，手动换行前的短行不会拉伸到整行宽度。
+
+需要在版面上实际留出一行空白时，单独写一行 `<!-- blankline -->`。需要多行时使用 `<!-- blankline: N -->`，N 取 1–20。
 
 ## 签字落款与段落对齐
 
@@ -151,7 +169,7 @@ mdstyledocx --show-preset-json official-doc-cn-12pt
 如果你使用 `uv`，推荐直接安装为命令行工具：
 
 ```bash
-uv tool install "mdstyledocx>=0.5.0"
+uv tool install "mdstyledocx>=0.6.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
@@ -159,18 +177,18 @@ mdstyledocx --list-presets
 如果你只想临时执行一次，也可以：
 
 ```bash
-uvx --from "mdstyledocx>=0.5.0" mdstyledocx --list-presets
+uvx --from "mdstyledocx>=0.6.0" mdstyledocx --list-presets
 ```
 
 如果你使用 `pip`：
 
 ```bash
-pip install "mdstyledocx>=0.5.0"
+pip install "mdstyledocx>=0.6.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
 
-使用本文全部功能需 `mdstyledocx >= 0.5.0`。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
+正文回车分段从 0.6.0 起支持。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
 
 ## Codex / AI Agent Skill
 
@@ -185,7 +203,7 @@ $skill-installer
 请从 https://github.com/YANG-Zijie/mdstyledocx/tree/main/.agents/skills/mdstyledocx 安装 mdstyledocx skill。
 ```
 
-Skill 执行时优先使用本仓库或已安装的 `mdstyledocx >= 0.5.0` 命令，也可以通过 `uvx --from "mdstyledocx>=0.5.0" mdstyledocx` 临时运行。首次下载依赖可能需要用户允许联网。
+Skill 执行时优先使用本仓库或已安装的 `mdstyledocx >= 0.6.0` 命令，也可以通过 `uvx --from "mdstyledocx>=0.6.0" mdstyledocx` 临时运行。首次下载依赖可能需要用户允许联网。
 
 ## 使用方式
 
@@ -301,7 +319,7 @@ watermark:
 
 `{page}` 和 `{pages}` 会写入原生 Word 域，但不会启用“打开文档时更新所有域”的全局设置，以免 Word 对仅含内部页码域的文档误报“域可能引用其他文件”。
 
-frontmatter 只负责每份文档的实际内容。字体、字号、颜色、透明度和旋转角度等版式参数由 preset JSON 的 `page_styles` 与 `watermark_defaults` 统一控制，写入 frontmatter 的样式字段会被拒绝。`official-doc-*` 默认不添加普通页眉、页脚或水印，只有 frontmatter 提供内容时才生成。当前版本在所有页面使用同一套页眉和页脚，暂不区分首页与奇偶页；公文版心外页码等专门规则也不由通用 `footer` 自动推断。
+frontmatter 记录文档内容和可选的正文分段方式。字体、字号、颜色、透明度和旋转角度等版式参数由 preset JSON 的 `page_styles` 与 `watermark_defaults` 统一控制，写入 frontmatter 的样式字段会被拒绝。`official-doc-*` 默认不添加普通页眉、页脚或水印，只有 frontmatter 提供内容时才生成。当前版本在所有页面使用同一套页眉和页脚，暂不区分首页与奇偶页；公文版心外页码等专门规则也不由通用 `footer` 自动推断。
 
 ## Markdown 约定
 
