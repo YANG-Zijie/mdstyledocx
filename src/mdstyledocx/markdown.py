@@ -10,15 +10,20 @@ import yaml
 from mdstyledocx.model import (
     Block,
     CitationSpan,
+    CommentSpan,
     Document,
     DocumentBlock,
     FigureBlock,
     FigureReferenceSpan,
     HyperlinkSpan,
     ImageSpan,
+    InlineContent,
     InlineElement,
     InlineSpan,
     ReferencesBlock,
+    ReviewKind,
+    ReviewSpan,
+    inline_content,
 )
 from mdstyledocx.references import REFERENCE_ID_RE, ordered_references, parse_references
 
@@ -29,10 +34,19 @@ BLANKLINE_MARKER_RE = re.compile(
     r"^<!--\s*blankline(?:\s*:\s*([+-]?\d+))?\s*-->$"
 )
 BLANKLINE_PREFIX_RE = re.compile(r"^<!--\s*blankline\b")
+# AIMD review marks follow CriticMarkup. Match complete pairs only, at the same
+# level as emphasis and code so a code span containing sample markup wins.
+REVIEW_DELIMITERS = {"++": "++", "--": "--", "~~": "~~", "==": "==", ">>": "<<"}
+REVIEW_KINDS: dict[str, ReviewKind] = {"++": "insert", "--": "delete", "==": "highlight"}
+REVIEW_PATTERN = "|".join(
+    re.escape(start) + rf"(?:(?!\{{{re.escape(start)}).)*?(?<!\\)" + re.escape(end)
+    for start, end in REVIEW_DELIMITERS.items()
+)
 INLINE_TOKEN_RE = re.compile(
     r"(?P<ticks>`+)(?P<code>.+?)(?P=ticks)(?!`)"
     r"|!\[[^\]]*]\([^)]+\)|\[[^\]]+]\([^)]+\)"
     r"|(?<!\\)\{\{(?:ref_fig\|[^{}|]+|cite\|[^{}]*)\}\}"
+    rf"|(?P<review>\\?\{{(?:{REVIEW_PATTERN})\}})"
     r"|\*\*[^*]+\*\*|\*[^*]+\*"
 )
 CODE_SPAN_RE = re.compile(r"(?P<ticks>`+)(?P<code>.+?)(?P=ticks)(?!`)", re.DOTALL)
@@ -104,6 +118,9 @@ def parse_inline(text: str, base_path: Path | None = None) -> list[InlineElement
         if match.group("code") is not None:
             spans.append(InlineSpan(text=match.group("code"), code=True))
             continue
+        if match.group("review") is not None:
+            spans.extend(_parse_review(token, base_path))
+            continue
         image_match = IMAGE_RE.match(token)
         hyperlink_match = HYPERLINK_RE.match(token)
         figure_reference_match = FIGURE_REFERENCE_RE.match(token)
@@ -142,6 +159,32 @@ def parse_inline(text: str, base_path: Path | None = None) -> list[InlineElement
     return spans or [InlineSpan(text="")]
 
 
+def _parse_review(token: str, base_path: Path | None) -> list[InlineElement]:
+    if token.startswith("\\"):
+        return [InlineSpan(token[1:])]
+
+    opener, value = token[1:3], token[3:-3]
+    if not value.strip():
+        return [InlineSpan(token)]
+    if opener == ">>":
+        return [CommentSpan(value)]
+
+    def reviewed(kind: ReviewKind, content: str) -> ReviewSpan:
+        children: list[InlineContent] = []
+        for child in parse_inline(content, base_path):
+            if isinstance(child, (CommentSpan, ReviewSpan, ImageSpan)):
+                raise TypeError("Review marks cannot contain images or nested review marks")
+            children.append(child)
+        return ReviewSpan(kind, children)
+
+    if opener == "~~":
+        pair = re.split(r"(?<!\\)~>", value, maxsplit=1)
+        if len(pair) != 2 or not all(side.strip() for side in pair):
+            return [InlineSpan(token)]
+        return [reviewed("delete", pair[0]), reviewed("insert", pair[1])]
+    return [reviewed(REVIEW_KINDS[opener], value)]
+
+
 def _append_plain_span(spans: list[InlineElement], text: str) -> None:
     if re.search(r"(?<!\\)\{\{cite\b", text):
         raise ValueError("Invalid cite syntax; use '{{cite|reference_id}}'")
@@ -153,7 +196,7 @@ def _emphasized_spans(
     text: str, base_path: Path | None, *, bold: bool = False, italic: bool = False
 ) -> list[InlineElement]:
     spans = parse_inline(text, base_path)
-    for span in spans:
+    for span in inline_content(spans):
         if isinstance(span, (InlineSpan, CitationSpan)):
             span.bold = span.bold or bold
             span.italic = span.italic or italic
@@ -468,7 +511,7 @@ def _validate_figure_references(document: Document) -> None:
 def _figure_reference_ids(spans: list[InlineElement]) -> list[str]:
     return [
         span.figure_id
-        for span in spans
+        for span in inline_content(spans)
         if isinstance(span, FigureReferenceSpan)
     ]
 

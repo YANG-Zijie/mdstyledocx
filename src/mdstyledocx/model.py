@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass
@@ -36,7 +37,36 @@ class CitationSpan:
     italic: bool = False
 
 
-InlineElement = InlineSpan | ImageSpan | HyperlinkSpan | FigureReferenceSpan | CitationSpan
+InlineContent = InlineSpan | ImageSpan | HyperlinkSpan | FigureReferenceSpan | CitationSpan
+ReviewKind = Literal["insert", "delete", "highlight"]
+
+
+@dataclass
+class ReviewSpan:
+    kind: ReviewKind
+    children: list[InlineContent]
+
+
+@dataclass
+class CommentSpan:
+    text: str
+
+
+InlineElement = InlineContent | ReviewSpan | CommentSpan
+
+
+def inline_content(
+    spans: list[InlineElement], *, accepted: bool = False
+) -> Iterator[InlineContent]:
+    """Iterate content for references or the accepted text for titles and numbering."""
+    for span in spans:
+        if isinstance(span, ReviewSpan):
+            if not (accepted and span.kind == "delete"):
+                yield from span.children
+        elif not isinstance(span, CommentSpan):
+            yield span
+
+
 TableCell = list[InlineElement]
 TableRow = list[TableCell]
 

@@ -13,26 +13,37 @@ from docx import Document as WordDocument
 from docx.document import Document as WordprocessingDocument
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING, WD_TAB_ALIGNMENT
+from docx.enum.text import (
+    WD_ALIGN_PARAGRAPH,
+    WD_COLOR_INDEX,
+    WD_LINE_SPACING,
+    WD_TAB_ALIGNMENT,
+)
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.shared import Pt, RGBColor, Twips
+from docx.text.run import Run
 from lxml import etree
 
+from mdstyledocx.markdown import REVIEW_DELIMITERS, parse_inline
 from mdstyledocx.model import (
     Block,
     CitationSpan,
+    CommentSpan,
     Document,
     DocumentBlock,
     FigureBlock,
     FigureReferenceSpan,
     HyperlinkSpan,
     ImageSpan,
+    InlineContent,
     InlineElement,
     InlineSpan,
     ReferenceEntry,
     ReferencesBlock,
+    ReviewSpan,
+    inline_content,
 )
 from mdstyledocx.presets import Preset, Style
 from mdstyledocx.references import ordered_references
@@ -55,6 +66,7 @@ class BuildState:
     references: list[ReferenceEntry] = field(default_factory=list)
     citation_numbers: dict[str, int] = field(default_factory=dict)
     references_rendered: bool = False
+    next_revision_id: int = 1
 
 
 def build_docx(document: Document, preset: Preset) -> bytes:
@@ -209,7 +221,7 @@ def _template_context(document: Document) -> dict[str, str]:
     return {
         "title": _document_title(document),
         "date": (
-            str(raw_date)
+            _metadata_text(str(raw_date))
             if raw_date is not None
             else datetime.now(UTC).date().isoformat()
         ),
@@ -487,16 +499,19 @@ def _set_core_properties(word_document: WordprocessingDocument, title: str) -> N
     properties.modified = now
 
 
+def _metadata_text(value: str) -> str:
+    # Never copy deleted text or private review notes into metadata or page fields.
+    if any("{" + start in value for start in REVIEW_DELIMITERS):
+        return _accepted_text(parse_inline(value))
+    return value
+
+
 def _document_title(document: Document) -> str:
     if document.metadata.get("title"):
-        return str(document.metadata["title"])
+        return _metadata_text(str(document.metadata["title"]))
     for block in document.blocks:
         if block.kind == "heading" and block.level == 1:
-            return "".join(
-                span.text
-                for span in block.spans
-                if isinstance(span, (InlineSpan, HyperlinkSpan))
-            ).strip()
+            return _accepted_text(block.spans).strip()
     return "Document"
 
 
@@ -566,20 +581,95 @@ def _append_block(
         prefix = "• " if block.list_kind == "bullet" else f"{block.number}. "
         _add_text_run(paragraph, InlineSpan(text=prefix), style)
 
-    for span in rendered_spans:
-        if isinstance(span, ImageSpan):
-            _add_image_run(paragraph, span, state, style)
-        elif isinstance(span, HyperlinkSpan):
-            _add_hyperlink_run(paragraph, span, style)
-        elif isinstance(span, FigureReferenceSpan):
-            _add_figure_reference_run(paragraph, span, state, style)
-        elif isinstance(span, CitationSpan):
-            _add_citation_runs(paragraph, span, state, style)
-        elif span.text:
-            _add_text_run(paragraph, span, style)
+    _add_spans(paragraph, rendered_spans, style, state)
+
+
+def _add_spans(paragraph, spans: list[InlineElement], style: Style, state: BuildState) -> None:
+    # The same path handles headings, body text, lists, and table cells.
+    anchor = None
+    for span in spans:
+        if isinstance(span, CommentSpan):
+            _add_comment(paragraph, span.text, anchor)
+            anchor = None
+            continue
+
+        previous = paragraph._p[-1]  # Every styled paragraph starts with w:pPr.
+        if isinstance(span, ReviewSpan):
+            for child in span.children:
+                _add_content(paragraph, child, style, state)
+            _apply_review(previous.getnext(), span, state, paragraph)
+        else:
+            _add_content(paragraph, span, style, state)
+        anchor = previous.getnext()
 
     if not paragraph._p.xpath(".//w:r"):
         paragraph.add_run("")
+
+
+def _add_content(paragraph, span: InlineContent, style: Style, state: BuildState) -> None:
+    if isinstance(span, ImageSpan):
+        _add_image_run(paragraph, span, state, style)
+    elif isinstance(span, HyperlinkSpan):
+        _add_hyperlink_run(paragraph, span, style)
+    elif isinstance(span, FigureReferenceSpan):
+        _add_figure_reference_run(paragraph, span, state, style)
+    elif isinstance(span, CitationSpan):
+        _add_citation_runs(paragraph, span, state, style)
+    elif span.text:
+        _add_text_run(paragraph, span, style)
+
+
+def _apply_review(first, span: ReviewSpan, state: BuildState, paragraph) -> None:
+    # Only wrap runs. A hyperlink stays clickable and contains its own revision.
+    nodes = [first, *first.itersiblings()]
+    if span.kind == "highlight":
+        for node in nodes:
+            for run in node.iter(qn("w:r")):
+                Run(run, paragraph).font.highlight_color = WD_COLOR_INDEX.YELLOW
+        return
+
+    def revise(runs) -> None:
+        change = OxmlElement("w:del" if span.kind == "delete" else "w:ins")
+        change.set(qn("w:id"), str(state.next_revision_id))
+        state.next_revision_id += 1
+        change.set(qn("w:author"), "mdstyledocx")
+        change.set(qn("w:date"), datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        runs[0].addprevious(change)
+        for run in runs:
+            if span.kind == "delete":
+                for text in run.iter(qn("w:t")):
+                    text.tag = qn("w:delText")
+            change.append(run)
+
+    group = []
+    for node in nodes:
+        if node.tag == qn("w:hyperlink"):
+            if group:
+                revise(group)
+                group = []
+            revise(list(node))
+        else:
+            group.append(node)
+    if group:
+        revise(group)
+
+
+def _add_comment(paragraph, text: str, anchor) -> None:
+    # A comment follows the preceding inline segment, including all runs of a
+    # formatted highlight. At paragraph start, anchor it without adding text.
+    if anchor is None:
+        anchor = paragraph.add_run()._r
+    comment = paragraph.part.document.comments.add_comment(text=text, author="mdstyledocx")
+    start = OxmlElement("w:commentRangeStart")
+    end = OxmlElement("w:commentRangeEnd")
+    reference = OxmlElement("w:commentReference")
+    for element in (start, end, reference):
+        element.set(qn("w:id"), str(comment.comment_id))
+    anchor.addprevious(start)
+    paragraph._p.append(end)
+    run = paragraph.add_run()
+    run._r.get_or_add_rPr().style = "CommentReference"
+    run._r.append(reference)
 
 
 def _append_references(word_document: WordprocessingDocument, state: BuildState) -> None:
@@ -814,19 +904,9 @@ def _populate_table_cell(
 ) -> None:
     paragraph = cell.paragraphs[0]
     _apply_paragraph_style(paragraph, style)
-    for span in spans:
-        if isinstance(span, ImageSpan):
-            raise TypeError("Images inside Markdown table cells are not supported")
-        if isinstance(span, HyperlinkSpan):
-            _add_hyperlink_run(paragraph, span, style)
-        elif isinstance(span, FigureReferenceSpan):
-            _add_figure_reference_run(paragraph, span, state, style)
-        elif isinstance(span, CitationSpan):
-            _add_citation_runs(paragraph, span, state, style)
-        elif span.text:
-            _add_text_run(paragraph, span, style)
-    if not paragraph._p.xpath(".//w:r"):
-        paragraph.add_run("")
+    if _spans_have_image(spans):
+        raise TypeError("Images inside Markdown table cells are not supported")
+    _add_spans(paragraph, spans, style, state)
 
 
 def _configure_table_row(row, *, is_header: bool) -> None:
@@ -883,7 +963,7 @@ def _inline_text(spans: list[InlineElement], state: BuildState) -> str:
         else span.figure_id
         if isinstance(span, FigureReferenceSpan)
         else "[" + ", ".join(str(state.citation_numbers[key]) for key in span.reference_ids) + "]"
-        for span in spans
+        for span in inline_content(spans)
     )
 
 
@@ -1236,12 +1316,16 @@ def _advance_heading_counters(state: BuildState, level: int) -> None:
             state.heading_counters[deeper_level] = 0
 
 
-def _has_number_prefix(spans: list[InlineElement], scheme: str) -> bool:
-    text = "".join(
+def _accepted_text(spans: list[InlineElement]) -> str:
+    return "".join(
         span.text
-        for span in spans
+        for span in inline_content(spans, accepted=True)
         if isinstance(span, (InlineSpan, HyperlinkSpan))
-    ).lstrip()
+    )
+
+
+def _has_number_prefix(spans: list[InlineElement], scheme: str) -> bool:
+    text = _accepted_text(spans).lstrip()
     patterns = {
         "cn-section": r"^[一二三四五六七八九十百千万零〇两]+、",
         "cn-paren": r"^（[一二三四五六七八九十百千万零〇两]+）",

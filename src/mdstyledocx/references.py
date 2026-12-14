@@ -8,7 +8,14 @@ from __future__ import annotations
 
 import re
 
-from mdstyledocx.model import Block, CitationSpan, Document, ReferenceEntry, ReferencesBlock
+from mdstyledocx.model import (
+    Block,
+    CitationSpan,
+    Document,
+    ReferenceEntry,
+    ReferencesBlock,
+    inline_content,
+)
 
 REFERENCE_ID_RE = re.compile(r'[^\s,{}()=#"|]+')
 
@@ -142,7 +149,7 @@ def ordered_references(document: Document, order: str = "first-citation") -> lis
             for row in block.table_rows:
                 for cell in row:
                     spans.extend(cell)
-            for span in spans:
+            for span in inline_content(spans):
                 if isinstance(span, CitationSpan):
                     for reference_id in span.reference_ids:
                         citations.setdefault(reference_id, None)

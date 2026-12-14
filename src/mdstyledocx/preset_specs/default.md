@@ -1,5 +1,9 @@
 # `default` preset
 
+## 审阅标记
+
+沿用 AIMD 和 CriticMarkup 的行内语法。`{==高亮==}` 导出为黄色突出显示，`{++新增++}`、`{--删除--}` 和 `{~~旧文~>新文~~}` 导出为原生修订，`{>>备注<<}` 导出为 Word 批注。可在高亮后紧跟批注。行内代码和普通围栏代码块保留标记原文。
+
 ## 引用与参考资料
 
 正文用 `{{cite|id}}` 或 `{{cite|id1,id2}}`，资料定义用 BibTeX `refs` 代码块。默认按全文首次引用顺序编号并生成 Word 内部跳转；未引用条目排在最后。`citation_settings.order: source` 可保留定义顺序，`citation_settings.superscript: true` 可启用上标。资料标题通过 URL 或 DOI 链接到来源。

@@ -1,6 +1,6 @@
 ---
 name: mdstyledocx
-description: Create standardized DOCX files from Markdown using mdstyledocx presets, including native tables, external hyperlinks, and optional YAML-driven headers, footers, page fields, and text watermarks. Use for Markdown-to-Word exports, especially Chinese government-style documents (中文公文), formal notices, reports, and briefs. Do not use for direct edits to existing DOCX files, tracked changes, comments, footnotes, or generated tables of contents.
+description: Create standardized DOCX files from Markdown using mdstyledocx presets, including CriticMarkup revisions, comments, highlights, native tables, external hyperlinks, and optional YAML-driven headers, footers, page fields, and text watermarks. Use for Markdown-to-Word exports, especially Chinese government-style documents (中文公文), formal notices, reports, and briefs. Do not use for direct edits to existing DOCX files, footnotes, or generated tables of contents.
 ---
 
 # mdstyledocx
@@ -12,15 +12,15 @@ Use the `mdstyledocx` CLI as the deterministic renderer. Let the model prepare c
 - Determine the Markdown input, DOCX output, and whether the user wants content changes or export only.
 - Preserve an existing Markdown source unless the user asks to revise it. If the user provides notes or prose instead of a file, create an editable `.md` source before export.
 - Honor a requested output path. Otherwise write beside the source with a `.docx` suffix. Do not replace an existing DOCX unless the user asked to update or overwrite it.
-- Do not use this skill to modify an existing DOCX. Use a document-editing workflow for tracked changes, comments, or direct Word edits.
+- Do not use this skill to modify an existing DOCX. Use a document-editing workflow for changes to an existing Word file.
 
 ## Choose the CLI runner
 
-Use `mdstyledocx >= 0.6.0` for the Markdown features in this skill, including per-line paragraphs.
+Use `mdstyledocx >= 0.7.0` for the Markdown features in this skill, including AIMD review marks.
 
 1. Inside the `mdstyledocx` source checkout, use `uv run mdstyledocx`.
-2. Otherwise run `mdstyledocx --version` and use `mdstyledocx` when version 0.6.0 or newer is already on `PATH`.
-3. Otherwise use `uvx --from "mdstyledocx>=0.6.0" mdstyledocx` when `uv` and network access are available.
+2. Otherwise run `mdstyledocx --version` and use `mdstyledocx` when version 0.7.0 or newer is already on `PATH`.
+3. Otherwise use `uvx --from "mdstyledocx>=0.7.0" mdstyledocx` when `uv` and network access are available.
 
 Do not install global packages without authorization. If dependency download or network access needs approval, request it immediately before running the command.
 
@@ -55,6 +55,7 @@ Do not invent preset names or rely on remembered rules when the installed CLI ca
 - Images exceeding the usable page width or height shrink proportionally; smaller images are not enlarged. Structured figures reserve basic caption space and keep the image with its caption when they fit on one page. Legends follow naturally and may cross pages without shrinking the image further; multiline caption heights are not measured precisely.
 - Tables are emitted as native Word tables with bold repeating headers and content-aware autofit widths. A header stays with the first data row; later rows can paginate normally. Markdown separator alignment markers are honored; merged cells, multiline cells, and images inside cells are not supported.
 - Inline `[text](target)` links are emitted as native external Word hyperlinks in headings, paragraphs, lists, and table cells. Keep link text plain; nested emphasis or code inside link text is not supported.
+- Use [AIMD review marks](https://github.com/airalogy/airalogy/blob/main/docs/airalogy/zh/syntax/review-marks.md) derived from [CriticMarkup](https://github.com/CriticMarkup/CriticMarkup-toolkit) when requested. `{==text==}` highlights text in yellow, `{++new++}` and `{--old--}` track insertions and deletions, `{~~old~>new~~}` tracks a replacement, and `{>>note<<}` adds a Word comment. Attach a comment to an exact range with `{==text==}{>>note<<}`. Keep marks within a paragraph. Avoid nested review marks and images inside marks. Code stays literal.
 - For bibliographic citations, use AIMD-compatible `{{cite|id}}` or `{{cite|id1,id2}}` with literal BibTeX in a fenced `refs` block. Do not replace supported citation syntax with hand-numbered markers.
 - Citation numbers default to first appearance across headings, paragraphs, lists, and table cells, regardless of BibTeX order. Repeated IDs reuse numbers. Uncited entries remain after cited entries in definition order. Preset `citation_settings.order: source` opts into AIMD's current definition-order numbering; `citation_settings.superscript` controls raised citation markers.
 - Put a `refs` block after the author-chosen reference heading and optional page break. The combined list is rendered once at the first `refs` block; other `refs` blocks contribute definitions only. Word citations link to bibliography bookmarks, and reference titles link to URLs or DOIs. No reference heading or page break is generated automatically.
@@ -79,4 +80,5 @@ Add `--preset-file OVERRIDE.json` only when needed. Quote paths safely and keep 
 
 - Require a successful command exit, a non-empty `.docx`, and a valid ZIP package. A portable structural check is `python -m zipfile -t OUTPUT.docx`.
 - When a DOCX renderer is available, render and inspect the pages for clipping, unexpected page breaks, image sizing, heading text and numbering, and font substitution. If rendering is unavailable, say that visual QA was not performed.
+- For review documents, verify highlights, inserted and deleted text, and comment ranges in OOXML. The file retains deleted text and comments until reviewed.
 - Report the Markdown source, DOCX output, chosen preset, checks performed, and any remaining limitations.

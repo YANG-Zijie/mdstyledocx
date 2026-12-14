@@ -26,6 +26,7 @@
 - `-` / `*` / `+`：无序列表
 - `1.`：有序列表
 - `[文字](https://example.com)`：可点击的 Word 外部超链接
+- `{==待核对==}` 等[审阅标记](#审阅标记)导出为 Word 高亮、修订和批注
 - `| ... |`：Markdown 表格；导出为原生 Word 表格
 - fenced `fig`：带自动编号、图题、图例和可选稳定 ID 的结构化图片
 - `{{ref_fig|...}}`：引用结构化图片并生成可点击的图号
@@ -34,6 +35,30 @@
 - `<!-- pagebreak -->`：分页
 
 然后执行一次命令，就能得到带统一字体、字号、缩进、页边距的 `.docx`。
+
+## 审阅标记
+
+从 0.7.0 起，可在 Markdown 中直接标出待核对的文字、修订建议和批注。语法沿用 [Airalogy Markdown（AIMD）的审阅标记](https://github.com/airalogy/airalogy/blob/main/docs/airalogy/zh/syntax/review-marks.md)，源自 [CriticMarkup](https://github.com/CriticMarkup/CriticMarkup-toolkit)。
+
+| 用途 | Markdown | 在 Word 中的效果 |
+| --- | --- | --- |
+| 高亮 | `{==待核对==}` | 原生黄色文本突出显示 |
+| 添加 | `{++新增文字++}` | 插入修订，可接受或拒绝 |
+| 删除 | `{--原有文字--}` | 删除修订，可接受或拒绝 |
+| 替换 | `{~~原文~>新文~~}` | 相邻的删除和插入修订 |
+| 批注 | `{>>请核对日期<<}` | 原生批注，备注内容不进入正文 |
+
+例如，要把一条批注准确地附在某几个字上，可以紧跟高亮写批注。
+
+```markdown
+会议拟于{==星期三==}{>>请核对日期<<}召开，地点为{~~一楼~>二楼~~}报告厅。
+```
+
+批注默认指向同一段中紧邻的前一个行内片段。段首或单独成段的批注锚定在当前位置。修订和批注的作者为 `mdstyledocx`。删除的文字和批注仍保存在文件内，定稿前请在 Word 中处理修订与批注，或清理 Markdown 标记后重新导出。
+
+标题、正文、列表、对齐段落和表格单元格均可使用。每个标记在同一段内闭合，可包含加粗、斜体等行内格式。批注内容按纯文本处理。请勿嵌套审阅标记或在标记中放置图片。行内代码和普通围栏代码块保留原文。需要在正文展示语法时，在开头的花括号前加反斜杠，如 `\{==原样显示==}`。
+
+完整示例见 [review_marks.md](examples/review_marks.md)。
 
 ## 换行与分段
 
@@ -169,7 +194,7 @@ mdstyledocx --show-preset-json official-doc-cn-12pt
 如果你使用 `uv`，推荐直接安装为命令行工具：
 
 ```bash
-uv tool install "mdstyledocx>=0.6.0"
+uv tool install "mdstyledocx>=0.7.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
@@ -177,18 +202,18 @@ mdstyledocx --list-presets
 如果你只想临时执行一次，也可以：
 
 ```bash
-uvx --from "mdstyledocx>=0.6.0" mdstyledocx --list-presets
+uvx --from "mdstyledocx>=0.7.0" mdstyledocx --list-presets
 ```
 
 如果你使用 `pip`：
 
 ```bash
-pip install "mdstyledocx>=0.6.0"
+pip install "mdstyledocx>=0.7.0"
 mdstyledocx --version
 mdstyledocx --list-presets
 ```
 
-正文回车分段从 0.6.0 起支持。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
+正文回车分段从 0.6.0 起支持，审阅标记从 0.7.0 起支持。已有安装可通过 `uv tool upgrade mdstyledocx` 或 `pip install --upgrade mdstyledocx` 更新，再运行 `mdstyledocx --version` 确认版本。
 
 ## Codex / AI Agent Skill
 
@@ -203,7 +228,7 @@ $skill-installer
 请从 https://github.com/YANG-Zijie/mdstyledocx/tree/main/.agents/skills/mdstyledocx 安装 mdstyledocx skill。
 ```
 
-Skill 执行时优先使用本仓库或已安装的 `mdstyledocx >= 0.6.0` 命令，也可以通过 `uvx --from "mdstyledocx>=0.6.0" mdstyledocx` 临时运行。首次下载依赖可能需要用户允许联网。
+Skill 执行时优先使用本仓库或已安装的 `mdstyledocx >= 0.7.0` 命令，也可以通过 `uvx --from "mdstyledocx>=0.7.0" mdstyledocx` 临时运行。首次下载依赖可能需要用户允许联网。
 
 ## 使用方式
 

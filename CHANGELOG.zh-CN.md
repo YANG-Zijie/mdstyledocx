@@ -4,6 +4,10 @@
 
 ## 未发布
 
+## 0.7.0 - 2026-12-14
+
+- 支持将高亮、批注、添加、删除和替换导出为 Word 原生高亮、批注及修订。紧跟高亮的批注会标注整段高亮文字。语法沿用 [Airalogy Markdown（AIMD）的审阅标记](https://github.com/airalogy/airalogy/blob/main/docs/airalogy/zh/syntax/review-marks.md)，源自 [CriticMarkup](https://github.com/CriticMarkup/CriticMarkup-toolkit)。
+
 ## 0.6.0 - 2026-12-10
 
 - 支持在文档或模板中设置 `paragraph_per_line: true`，正文按一次回车即可另起一段，首行缩进和段距沿用所选预设。

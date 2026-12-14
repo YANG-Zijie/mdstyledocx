@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-14
+
+- Export inline [Airalogy Markdown (AIMD) review marks](https://github.com/airalogy/airalogy/blob/main/docs/airalogy/en/syntax/review-marks.md) based on [CriticMarkup](https://github.com/CriticMarkup/CriticMarkup-toolkit) as native Word highlights, comments, tracked insertions, deletions and replacements. A comment immediately after a highlight covers the highlighted text.
+
 ## 0.6.0 - 2026-12-10
 
 - Add the document-level `paragraph_per_line: true` option for authors who write one body paragraph per source line. Each paragraph uses the selected preset’s indentation and spacing.
